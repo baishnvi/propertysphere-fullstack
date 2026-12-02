@@ -6,4 +6,7 @@ dist/
 prisma/migrations/*/migration_lock.toml
 __pycache__/
 .pytest_cache/
+*.pyc
+.venv/
+venv/
 pgdata/
