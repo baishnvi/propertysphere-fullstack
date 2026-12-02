@@ -1,0 +1,386 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  OWNER
+  BROKER
+  TENANT
+  FACILITY_MANAGER
+}
+
+enum PropertyType {
+  APARTMENT
+  HOUSE
+  COMMERCIAL
+  LAND
+}
+
+enum UnitStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+  RESERVED
+}
+
+enum ListingStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  CLOSED
+}
+
+enum InquiryStatus {
+  NEW
+  CONTACTED
+  VISIT_SCHEDULED
+  CLOSED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum LeaseStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+  TERMINATED
+  RENEWED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  OVERDUE
+  FAILED
+  REFUNDED
+}
+
+enum PaymentType {
+  RENT
+  DEPOSIT
+  MAINTENANCE
+  LATE_FEE
+}
+
+enum MaintenanceStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum MaintenancePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum DocumentType {
+  LEASE
+  ID_PROOF
+  INCOME_PROOF
+  INSPECTION
+  OTHER
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  password     String
+  firstName    String
+  lastName     String
+  phone        String?
+  role         Role     @default(TENANT)
+  isActive     Boolean  @default(true)
+  refreshToken String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ownedProperties Property[]       @relation("OwnerProperties")
+  brokerListings  Listing[]        @relation("BrokerListings")
+  inquiries       Inquiry[]        @relation("TenantInquiries")
+  applications    Application[]    @relation("TenantApplications")
+  leasesAsTenant  Lease[]          @relation("TenantLeases")
+  maintenanceReqs MaintenanceRequest[] @relation("TenantMaintenance")
+  assignedMaint   MaintenanceRequest[] @relation("AssigneeMaintenance")
+  documents       Document[]       @relation("UserDocuments")
+  notifications   Notification[]
+
+  @@index([role])
+  @@index([email])
+}
+
+model Property {
+  id          String       @id @default(uuid())
+  ownerId     String
+  owner       User         @relation("OwnerProperties", fields: [ownerId], references: [id])
+  name        String
+  type        PropertyType
+  address     String
+  city        String
+  state       String
+  country     String       @default("IN")
+  postalCode  String?
+  latitude    Float?
+  longitude   Float?
+  description String?
+  amenities   String[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  units Unit[]
+
+  @@index([city])
+  @@index([ownerId])
+  @@index([latitude, longitude])
+}
+
+model Unit {
+  id         String     @id @default(uuid())
+  propertyId String
+  property   Property   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name       String
+  floor      Int?
+  bedrooms   Int        @default(0)
+  bathrooms  Int        @default(0)
+  areaSqft   Float?
+  rent       Float
+  deposit    Float      @default(0)
+  status     UnitStatus @default(AVAILABLE)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  listings    Listing[]
+  leases      Lease[]
+  maintenance MaintenanceRequest[]
+
+  @@unique([propertyId, name])
+  @@index([status])
+  @@index([propertyId])
+}
+
+model Listing {
+  id          String        @id @default(uuid())
+  unitId      String
+  unit        Unit          @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  brokerId    String?
+  broker      User?         @relation("BrokerListings", fields: [brokerId], references: [id])
+  title       String
+  description String?
+  price       Float
+  status      ListingStatus @default(DRAFT)
+  availableFrom DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  inquiries    Inquiry[]
+  applications Application[]
+  siteVisits  SiteVisit[]
+
+  @@index([status])
+  @@index([unitId])
+  @@index([brokerId])
+}
+
+model Inquiry {
+  id        String        @id @default(uuid())
+  listingId String
+  listing   Listing       @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  tenantId  String?
+  tenant    User?         @relation("TenantInquiries", fields: [tenantId], references: [id])
+  name      String
+  email     String
+  phone     String?
+  message   String?
+  status    InquiryStatus @default(NEW)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  visits SiteVisit[]
+
+  @@index([listingId])
+  @@index([status])
+}
+
+model SiteVisit {
+  id          String   @id @default(uuid())
+  inquiryId   String?
+  inquiry     Inquiry? @relation(fields: [inquiryId], references: [id])
+  listingId   String
+  listing     Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  tenantId    String?
+  scheduledAt DateTime
+  notes       String?
+  completed   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([listingId])
+  @@index([scheduledAt])
+}
+
+model Application {
+  id        String            @id @default(uuid())
+  listingId String
+  listing   Listing           @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  tenantId  String
+  tenant    User              @relation("TenantApplications", fields: [tenantId], references: [id])
+  status    ApplicationStatus @default(SUBMITTED)
+  income    Float?
+  employer  String?
+  notes     String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  lease Lease?
+  @@unique([listingId, tenantId])
+  @@index([status])
+}
+
+model Lease {
+  id         String      @id @default(uuid())
+  unitId     String
+  unit       Unit        @relation(fields: [unitId], references: [id])
+  tenantId   String
+  tenant     User        @relation("TenantLeases", fields: [tenantId], references: [id])
+  applicationId String?  @unique
+  application Application? @relation(fields: [applicationId], references: [id])
+  startDate  DateTime
+  endDate    DateTime
+  rentAmount Float
+  depositAmount Float    @default(0)
+  status     LeaseStatus @default(DRAFT)
+  signedAt   DateTime?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  rentSchedules RentSchedule[]
+  payments      Payment[]
+  deposits      Deposit[]
+
+  @@index([unitId])
+  @@index([tenantId])
+  @@index([status])
+}
+
+model RentSchedule {
+  id        String   @id @default(uuid())
+  leaseId   String
+  lease     Lease    @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  dueDate   DateTime
+  amount    Float
+  paid      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  payments Payment[]
+
+  @@unique([leaseId, dueDate])
+  @@index([dueDate])
+}
+
+model Payment {
+  id             String        @id @default(uuid())
+  leaseId        String?
+  lease          Lease?        @relation(fields: [leaseId], references: [id])
+  rentScheduleId String?
+  rentSchedule   RentSchedule? @relation(fields: [rentScheduleId], references: [id])
+  tenantId       String
+  amount         Float
+  type           PaymentType
+  status         PaymentStatus @default(PENDING)
+  method         String?
+  reference      String?
+  paidAt         DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([tenantId])
+  @@index([status])
+}
+
+model Deposit {
+  id        String   @id @default(uuid())
+  leaseId   String
+  lease     Lease    @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  amount    Float
+  held      Boolean  @default(true)
+  refunded  Boolean  @default(false)
+  refundedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([leaseId])
+}
+
+model MaintenanceRequest {
+  id          String              @id @default(uuid())
+  unitId      String
+  unit        Unit                @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  tenantId    String
+  tenant      User                @relation("TenantMaintenance", fields: [tenantId], references: [id])
+  assigneeId  String?
+  assignee    User?               @relation("AssigneeMaintenance", fields: [assigneeId], references: [id])
+  title       String
+  description String?
+  priority    MaintenancePriority @default(MEDIUM)
+  status      MaintenanceStatus   @default(OPEN)
+  cost        Float?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([unitId])
+  @@index([status])
+  @@index([assigneeId])
+}
+
+model Document {
+  id         String       @id @default(uuid())
+  userId     String
+  user       User         @relation("UserDocuments", fields: [userId], references: [id])
+  type       DocumentType @default(OTHER)
+  filename   String
+  url        String
+  mimeType   String?
+  size       Int?
+  createdAt  DateTime     @default(now())
+
+  @@index([userId])
+  @@index([type])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}

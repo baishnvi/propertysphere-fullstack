@@ -1,0 +1,13 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "PropertySphere API", "version": "1.0.0" },
+  "servers": [{ "url": "http://localhost:4000" }],
+  "paths": {
+    "/health": { "get": { "summary": "Health check", "responses": { "200": { "description": "OK" } } } },
+    "/api/auth/register": { "post": { "summary": "Register", "responses": { "201": { "description": "Created" } } } },
+    "/api/auth/login": { "post": { "summary": "Login", "responses": { "200": { "description": "OK" } } } },
+    "/api/properties": { "get": { "summary": "List properties", "responses": { "200": { "description": "OK" } } }, "post": { "summary": "Create property", "responses": { "201": { "description": "Created" } } } },
+    "/api/listings": { "get": { "summary": "List listings", "responses": { "200": { "description": "OK" } } } },
+    "/api/maintenance": { "get": { "summary": "List maintenance", "responses": { "200": { "description": "OK" } } }, "post": { "summary": "Create maintenance", "responses": { "201": { "description": "Created" } } } }
+  }
+}
